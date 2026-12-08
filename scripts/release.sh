@@ -196,7 +196,7 @@ trap 'rm -rf "$work"' EXIT
 
 step "gate: scripts/check.sh at $tag"
 clone "$work/gate"
-"$work/gate/scripts/check.sh"
+SSTUI_CHECK_FLOOR=1 "$work/gate/scripts/check.sh"
 if [ -n "$lab" ]; then
 	step "scenario lab: scripts/lab.sh at $tag"
 	"$work/gate/scripts/lab.sh"
