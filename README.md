@@ -1214,8 +1214,8 @@ stops at the first failure. govulncheck fails the gate only for
 vulnerabilities in code sstui calls; if its database can't be reached,
 the step is skipped with a warning on the last line. The gate needs
 network access: `go run` asks the module proxy about the pinned tools on
-every run, even when they're cached. There is no hosted CI; this script
-is the gate. With `SSTUI_CHECK_FLOOR=1` it also runs the tests on the Go
+every run, even when they're cached. GitHub Actions runs it, and the
+scenario lab, on every push and pull request (`.github/workflows/check.yml`). With `SSTUI_CHECK_FLOOR=1` it also runs the tests on the Go
 version in `go.mod`'s `go` line, the oldest sstui promises to build with.
 
 Tests cover the parser (against captured `ss` output), classifier rules,
