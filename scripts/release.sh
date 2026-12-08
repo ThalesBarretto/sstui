@@ -59,7 +59,7 @@ root=$(pwd)
 # not as a go.mod toolchain line: that line is only a minimum (a newer local
 # Go still builds), it would switch every contributor's go command to it, and
 # go get rewrites it when a dependency wants a newer Go.
-TOOLCHAIN=go1.26.8
+TOOLCHAIN=go1.27.5
 REPO=${SSTUI_RELEASE_REPO:-filip-lebiecki/sstui}
 ARCHES=(amd64 arm64)
 
