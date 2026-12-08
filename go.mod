@@ -1,6 +1,6 @@
 module sstui
 
-go 1.26.3
+go 1.25.0
 
 require (
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1

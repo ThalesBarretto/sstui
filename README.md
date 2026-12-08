@@ -211,9 +211,13 @@ from source:
 ```bash
 git clone https://github.com/filip-lebiecki/sstui
 cd sstui
-go build -ldflags "-X main.version=$(git describe --tags)" .
+CGO_ENABLED=0 go build -ldflags "-X main.version=$(git describe --tags)" .
 sudo ./sstui
 ```
+
+`CGO_ENABLED=0` makes a static binary, like the releases, that runs on any
+Linux of the same architecture; without it Go links the system C library
+wherever a C compiler is installed.
 
 > **Run it with `sudo`.** It works as a normal user, but then `ss` can only
 > name the process for sockets you own. Other users' sockets (nginx,
@@ -244,7 +248,10 @@ Requirements:
 
 - Linux with a recent iproute2 (the parser is `ss(8)`-specific and uses
   `ss -O`/`--oneline`, added in 2018).
-- Go 1.26+ to build (see `go.mod`).
+- Go 1.25 or newer to build: the `go` line in `go.mod`, the oldest Go
+  sstui is tested with. Ubuntu 26.04: `apt install golang-go`; Ubuntu
+  24.04: `apt install golang-1.25` (from `noble-updates`), then run
+  `/usr/lib/go-1.25/bin/go`. The first build downloads the modules.
 - A terminal that speaks 24-bit color and Unicode block glyphs (most do).
 
 If `ss` isn't in `$PATH`, sstui exits with `ss not found in PATH;
@@ -1175,7 +1182,9 @@ scripts/check.sh
 
 It runs gofmt, `go mod tidy`, `go vet`, staticcheck (pinned version,
 fetched on first use) and `go test -race ./...`, and stops at the first
-failure. There is no hosted CI; this script is the gate.
+failure. There is no hosted CI; this script is the gate. With
+`SSTUI_CHECK_FLOOR=1` it also runs the tests on the Go version in
+`go.mod`'s `go` line, the oldest sstui promises to build with.
 
 Tests cover the parser (against captured `ss` output), classifier rules,
 findings rules (including that every finding's Live filter selects exactly
