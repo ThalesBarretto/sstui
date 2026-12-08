@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -1034,7 +1035,26 @@ func renderFilterInput(buf string, pos int) string {
 }
 
 // version is overridable at build time via -ldflags "-X main.version=...".
+// Left at "dev", it becomes the version Go stamped from git (see
+// stampedVersion), so a plain go build in a tagged checkout, or a go
+// install of a tag, names itself too.
 var version = "dev"
+
+func init() { version = stampedVersion(version, debug.ReadBuildInfo) }
+
+// stampedVersion returns v when -ldflags set it, else the main module's
+// version from the build info: the tag on a clean tagged checkout, a
+// pseudo-version (+dirty with uncommitted changes) between tags. It stays
+// "dev" when Go recorded none, as outside a git checkout ("(devel)").
+func stampedVersion(v string, read func() (*debug.BuildInfo, bool)) string {
+	if v != "dev" {
+		return v
+	}
+	if bi, ok := read(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return v
+}
 
 func main() {
 	if len(os.Args) > 1 {
