@@ -45,10 +45,12 @@ def read_counters():
     for path in ("/proc/net/snmp", "/proc/net/netstat"):
         with open(path) as f:
             lines = f.read().splitlines()
-        for names, values in zip(lines[0::2], lines[1::2]):
-            proto, names = names.split(":", 1)
-            _, values = values.split(":", 1)
-            for n, v in zip(names.split(), values.split()):
+        # A header line, then its values: a count that differs is a /proc
+        # this can't read, not names to pair with the wrong values.
+        for head, vals in zip(lines[0::2], lines[1::2], strict=True):
+            proto, names = head.split(":", 1)
+            _, values = vals.split(":", 1)
+            for n, v in zip(names.split(), values.split(), strict=True):
                 out[proto + ":" + n] = int(v)
     return out
 
