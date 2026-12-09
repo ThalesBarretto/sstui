@@ -2,3 +2,4 @@ sstui
 ss-stats-tui
 TODO*.md
 dist/
+__pycache__/
