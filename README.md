@@ -205,8 +205,8 @@ chmod +x sstui
 sudo ./sstui
 ```
 
-Verify downloads with `sha256sum -c SHA256SUMS` (also attached). Or build
-from source:
+Verify downloads with `sha256sum -c SHA256SUMS` (also attached), or
+[rebuild them yourself](#verifying-a-release). Or build from source:
 
 ```bash
 git clone https://github.com/filip-lebiecki/sstui
@@ -250,6 +250,34 @@ Requirements:
 If `ss` isn't in `$PATH`, sstui exits with `ss not found in PATH;
 install iproute2`. On Debian/Ubuntu: `apt install iproute2`; on
 RHEL/Fedora: `dnf install iproute`.
+
+### Verifying a release
+
+Releases are reproducible: the tag, built with the same Go and the command
+below, gives the same bytes, so you can check a download against the
+source instead of trusting it. The Go is pinned in `scripts/release.sh` and
+recorded in each binary (`go version -m sstui-linux-amd64`); any Go 1.21+
+fetches it.
+
+```bash
+tag=vX.Y.Z    # the release you downloaded
+git clone https://github.com/filip-lebiecki/sstui && cd sstui
+git checkout "$tag"
+GOTOOLCHAIN=$(sed -n 's/^TOOLCHAIN=//p' scripts/release.sh) GOENV=off GOWORK=off GOFLAGS= \
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 \
+  go build -trimpath -ldflags "-s -w -X main.version=$tag" -o dist/sstui-linux-amd64 .
+sha256sum dist/sstui-linux-amd64    # the same as its line in SHA256SUMS
+```
+
+For arm64, `GOARCH=arm64 GOARM64=v8.0` and `-o dist/sstui-linux-arm64`.
+`GOENV=off` and `GOWORK=off` keep your own `go env -w` settings and Go
+workspaces out of the build. Build into `dist/` (ignored by git) from an
+unmodified checkout: Go stamps the tag, commit and a clean tree into the
+binary, so anything else changes the bytes. If the hashes differ anyway,
+`go version -m` on both binaries shows how they were built differently.
+If the release has `SHA256SUMS.asc`, check it too:
+`gpg --verify SHA256SUMS.asc SHA256SUMS`. Releases up to v1.4.1 were
+built by hand, some before tagging, and don't all rebuild from their tag.
 
 ---
 
@@ -1231,11 +1259,30 @@ vhs docs/demo/timetravel.tape
 
 They want DejaVu Sans Mono and an emoji font (Noto Color Emoji) installed.
 
-Release binaries are built static with the version stamped in:
+Releases are cut by `scripts/release.sh`, from a clean checkout of an
+annotated `vX.Y.Z` tag. Nothing in the README names a release, so tagging
+needs no docs commit:
 
 ```bash
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=v1.4.1" -o dist/sstui-linux-amd64 .
+git tag -a vX.Y.Z -m vX.Y.Z            # on the commit to release
+scripts/release.sh                     # gate, build, verify, print the gh command
+scripts/release.sh --lab               # the scenario lab too (sudo, about 13 minutes)
+git push origin vX.Y.Z
+scripts/release.sh --publish ../notes.md
+                                       # or publish with gh; the notes live outside
+                                       # the tree, which must stay clean
 ```
+
+It refuses a dirty tree (untracked files too) or a HEAD without such a tag.
+It clones the tag afresh, runs `scripts/check.sh` there under the Go pinned
+at the top of the script (`TOOLCHAIN=`), and builds both static binaries
+from two more fresh clones, never the working tree. Each binary must say
+it was built by that Go, as the tag, from the tag's commit, with a clean
+tree, and both clones must build the same bytes. It writes
+`dist/vX.Y.Z/` with `SHA256SUMS`, signed to `SHA256SUMS.asc` when
+`SSTUI_RELEASE_GPG_KEY` names a gpg key. It never creates, moves or pushes
+a tag, and `--publish` refuses when the release exists or GitHub's tag
+isn't the one built.
 
 Coding conventions:
 
