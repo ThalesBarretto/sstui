@@ -1208,11 +1208,15 @@ Checks (run before committing):
 scripts/check.sh
 ```
 
-It runs gofmt, `go mod tidy`, `go vet`, staticcheck (pinned version,
-fetched on first use) and `go test -race ./...`, and stops at the first
-failure. There is no hosted CI; this script is the gate. With
-`SSTUI_CHECK_FLOOR=1` it also runs the tests on the Go version in
-`go.mod`'s `go` line, the oldest sstui promises to build with.
+It runs gofmt, `go mod tidy`, `go vet`, staticcheck and govulncheck
+(pinned versions, fetched on first use) and `go test -race ./...`, and
+stops at the first failure. govulncheck fails the gate only for
+vulnerabilities in code sstui calls; if its database can't be reached,
+the step is skipped with a warning on the last line. The gate needs
+network access: `go run` asks the module proxy about the pinned tools on
+every run, even when they're cached. There is no hosted CI; this script
+is the gate. With `SSTUI_CHECK_FLOOR=1` it also runs the tests on the Go
+version in `go.mod`'s `go` line, the oldest sstui promises to build with.
 
 Tests cover the parser (against captured `ss` output), classifier rules,
 findings rules (including that every finding's Live filter selects exactly
