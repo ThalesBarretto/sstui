@@ -335,6 +335,11 @@ func requireSSField(t *testing.T, field, why string) {
 		t.Fatalf("checking which fields ss prints: %v", ssFieldsErr)
 	}
 	if !strings.Contains(ssFields, " "+field+":") {
+		if os.Getenv("SSTUI_LAB_STRICT") == "1" {
+			// On the baseline every scenario must run: a skip there would
+			// hide the very regression the lab is for.
+			t.Fatalf("this host's ss doesn't print %s (%s), and SSTUI_LAB_STRICT=1", field, why)
+		}
 		t.Skipf("this host's ss doesn't print %s (%s)", field, why)
 	}
 }

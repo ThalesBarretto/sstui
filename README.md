@@ -1261,6 +1261,8 @@ scripts/lab.sh                        # every scenario (about 13 minutes)
 scripts/lab.sh -run ZeroWindow        # one of them
 SSTUI_LAB_KEEP=out scripts/lab.sh     # keep each recording in out/
 SSTUI_LAB_HOST=user@vm scripts/lab.sh # run them on another machine over ssh
+SSTUI_LAB_STRICT=1 scripts/lab.sh     # fail, don't skip, a scenario whose
+                                      # signal this host's ss can't show
 SSTUI_LAB_HOSTWIDE=1 SSTUI_LAB_HOST=user@vm scripts/lab.sh
                                       # also scenarios that change host-wide
                                       # limits (tcp_mem): disposable machines only

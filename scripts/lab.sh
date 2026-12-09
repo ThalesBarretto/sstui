@@ -13,6 +13,9 @@
 #   SSTUI_LAB_HOST=user@vm scripts/lab.sh
 #                                       # run on another machine over ssh
 #                                       # (passwordless sudo there)
+#   SSTUI_LAB_STRICT=1 scripts/lab.sh   # fail, don't skip, a scenario whose
+#                                       # signal this host's ss can't show
+#                                       # (CI does, on the baseline)
 #   SSTUI_LAB_HOSTWIDE=1 scripts/lab.sh # also scenarios that change
 #                                       # host-wide settings (tcp_mem): only
 #                                       # on a disposable machine
@@ -43,6 +46,7 @@ if [ -n "${SSTUI_LAB_KEEP:-}" ]; then
 	keep=$(realpath "$SSTUI_LAB_KEEP")
 fi
 hostwide=${SSTUI_LAB_HOSTWIDE:-}
+strict=${SSTUI_LAB_STRICT:-}
 demo=
 if [ -n "${SSTUI_LAB_DEMO:-}" ]; then
 	if [ -n "${SSTUI_LAB_HOST:-}" ]; then
@@ -53,7 +57,7 @@ if [ -n "${SSTUI_LAB_DEMO:-}" ]; then
 fi
 
 if [ -z "${SSTUI_LAB_HOST:-}" ]; then
-	sudo env SSTUI_BIN="$out/sstui" SSTUI_LAB_KEEP="$keep" SSTUI_LAB_HOSTWIDE="$hostwide" SSTUI_LAB_DEMO="$demo" \
+	sudo env SSTUI_BIN="$out/sstui" SSTUI_LAB_KEEP="$keep" SSTUI_LAB_HOSTWIDE="$hostwide" SSTUI_LAB_STRICT="$strict" SSTUI_LAB_DEMO="$demo" \
 		"$out/lab.test" -test.v -test.timeout 30m "${args[@]}"
 	exit
 fi
@@ -73,7 +77,7 @@ if [ ${#args[@]} -gt 0 ]; then
 	rargs=$(printf '%q ' "${args[@]}")
 fi
 status=0
-ssh "$host" sudo env SSTUI_BIN="$rdir/sstui" SSTUI_LAB_KEEP="$rkeep" SSTUI_LAB_HOSTWIDE="$hostwide" \
+ssh "$host" sudo env SSTUI_BIN="$rdir/sstui" SSTUI_LAB_KEEP="$rkeep" SSTUI_LAB_HOSTWIDE="$hostwide" SSTUI_LAB_STRICT="$strict" \
 	"$rdir/lab.test" -test.v -test.timeout 30m "$rargs" || status=$?
 if [ -n "$keep" ]; then
 	scp -q "$host:$rkeep/*" "$keep/" 2>/dev/null || true
