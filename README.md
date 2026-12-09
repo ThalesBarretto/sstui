@@ -246,13 +246,27 @@ same analysis from scripts — see
 
 Requirements:
 
-- Linux with a recent iproute2 (the parser is `ss(8)`-specific and uses
-  `ss -O`/`--oneline`, added in 2018).
+- **The baseline: Ubuntu 26.04 LTS** or newer, or another Linux with
+  what it ships: kernel 7.0 or newer and iproute2 6.19 or newer (`ss -V`),
+  on amd64 or arm64. CI runs the gate and the scenario lab on it on every
+  push. Older systems aren't supported; what's known about them is below.
 - Go 1.25 or newer to build: the `go` line in `go.mod`, the oldest Go
-  sstui is tested with. Ubuntu 26.04: `apt install golang-go`; Ubuntu
-  24.04: `apt install golang-1.25` (from `noble-updates`), then run
-  `/usr/lib/go-1.25/bin/go`. The first build downloads the modules.
+  sstui is tested with. On Ubuntu 26.04: `apt install golang-go`. The
+  first build downloads the modules.
 - A terminal that speaks 24-bit color and Unicode block glyphs (most do).
+
+On anything older than the baseline sstui still runs, but a check whose
+data the kernel or `ss` doesn't report never fires, and nothing says so
+yet: it can't tell "fine" from "not measured". Known so far (checked
+2026-12-08):
+
+- iproute2 older than 6.6 (Ubuntu 24.04 ships 6.1): `ss` doesn't print
+  `rcv_wnd`, so throughput limited by the receiver's buffer is never
+  detected. Verified on Ubuntu 24.04, where the rest of the lab passed.
+- A kernel older than 6.2 doesn't report `rcv_wnd` at all: the same gap.
+- 32-bit builds lose byte counters past 2 GiB, so throughput and loss
+  detection stop on long, busy connections.
+- Anything else older is untested.
 
 If `ss` isn't in `$PATH`, sstui exits with `ss not found in PATH;
 install iproute2`. On Debian/Ubuntu: `apt install iproute2`; on
