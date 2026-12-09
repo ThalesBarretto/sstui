@@ -5,7 +5,12 @@
 # failure. Needs only the Go toolchain; staticcheck is fetched at the pinned
 # version on first use (network once, cached afterwards).
 #
+# SSTUI_CHECK_FLOOR=1 also runs the tests on the oldest Go that go.mod
+# promises to build with (its go line), downloaded once: go vet already
+# flags newer library calls, this proves the rest.
+#
 #   scripts/check.sh
+#   SSTUI_CHECK_FLOOR=1 scripts/check.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -39,5 +44,11 @@ step "go test -race"
 # The race detector needs cgo (and a C compiler), even where releases are
 # built with CGO_ENABLED=0.
 CGO_ENABLED=1 go test -race ./...
+
+if [ -n "${SSTUI_CHECK_FLOOR:-}" ]; then
+	floor=$(go list -m -f '{{.GoVersion}}')
+	step "go test on the floor, go$floor"
+	GOTOOLCHAIN=go$floor go test ./...
+fi
 
 printf '\nall checks passed\n'
