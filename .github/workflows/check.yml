@@ -1,7 +1,10 @@
-# The gate on every push and pull request: scripts/check.sh under the Go
-# that builds releases (TOOLCHAIN in scripts/release.sh) plus the tests on
-# the floor Go in go.mod, and the scenario lab, which needs root (the
-# runners have passwordless sudo) and the netem qdisc.
+# The gate on every push and pull request, on both Ubuntu LTS releases:
+# scripts/check.sh under the Go that builds releases (TOOLCHAIN in
+# scripts/release.sh) plus the tests on the floor Go in go.mod, and the
+# scenario lab, which needs root (the runners have passwordless sudo) and the
+# netem qdisc. Two releases because what sstui can see depends on the host:
+# a scenario whose signal the host's ss can't show is skipped, saying why
+# (Ubuntu 24.04's iproute2 6.1 doesn't print rcv_wnd; 26.04's 6.19 does).
 name: check
 
 on:
@@ -15,7 +18,11 @@ permissions:
 
 jobs:
   gate:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,7 +37,11 @@ jobs:
           SSTUI_CHECK_FLOOR=1 scripts/check.sh
 
   lab:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,5 +66,5 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lab-recordings
+          name: lab-recordings-${{ matrix.os }}
           path: lab-recordings
