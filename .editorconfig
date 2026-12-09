@@ -1,0 +1,21 @@
+# What the files here already follow, for editors that read this. gofmt
+# enforces it for Go; nothing else checks it.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[{*.go,go.mod,*.sh}]
+indent_style = tab
+
+[*.{md,yml,yaml,py,toml}]
+indent_style = space
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.py]
+indent_size = 4

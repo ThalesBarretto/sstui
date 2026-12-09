@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
 # Checks to run before committing: formatting, go.mod tidiness, vet,
-# staticcheck, known vulnerabilities, and the tests with the race detector.
-# The scenario lab (scripts/lab.sh, needs root) is vetted here but not run.
-# Stops at the first failure. Needs the Go toolchain and network access:
-# staticcheck and govulncheck are fetched at the pinned versions and cached,
-# but go run and go install still ask the module proxy about a tool's
-# package path on every run. govulncheck also fetches its vulnerability
-# database each run; if that can't be reached, the step is skipped with a
-# warning, repeated on the last line, instead of failing the gate.
+# staticcheck, known vulnerabilities, the shell scripts, the GitHub workflows
+# and Python scripts when there are any, and the tests with the race
+# detector. The scenario lab (scripts/lab.sh, needs root) is vetted here but
+# not run. Stops at the first failure. Needs the Go toolchain and network
+# access: staticcheck, govulncheck and actionlint are fetched at the pinned
+# versions and cached, but go run and go install still ask the module proxy
+# about a tool's package path on every run. govulncheck also fetches its
+# vulnerability database each run; if that can't be reached, the step is
+# skipped with a warning, repeated on the last line, instead of failing the
+# gate. Both shellcheck and ruff come from the system: where one isn't
+# installed, its step is skipped the same way, except in CI ($CI set), where
+# that fails.
+#
+# What each linter checks is set here, not left to its defaults, which
+# change between releases: staticcheck.conf, ruff.toml,
+# .github/actionlint.yaml.
+#
+# Not run here, worth an occasional audit: errcheck lists unchecked errors,
+# most of them harmless (closing a file that was only read):
+#   go run github.com/kisielk/errcheck@v1.30.0 ./...
 #
 # SSTUI_CHECK_FLOOR=1 also runs the tests on the oldest Go that go.mod
 # promises to build with (its go line), downloaded once: go vet already
@@ -22,13 +34,27 @@ cd "$(dirname "$0")/.."
 # govulncheck fails when it's built by one Go and loads packages with another.
 PATH="$(go env GOROOT)/bin:$PATH"
 
-# Bump deliberately: a new staticcheck release can add checks.
+# Bump deliberately: a new release can add checks.
 STATICCHECK=honnef.co/go/tools/cmd/staticcheck@v0.8.2
+ACTIONLINT=github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 # Bump deliberately too; it needs Go 1.26 to run (as staticcheck does).
 GOVULNCHECK=golang.org/x/vuln/cmd/govulncheck@v1.10.0
-vuln_skipped=
 
+skipped= # what wasn't checked, for the last line
 step() { printf '\n== %s\n' "$*"; }
+# need TOOL: whether TOOL is installed. Where it isn't, CI fails (CI set to
+# anything but empty, 0 or false, as CI services set it); a run here goes on
+# and says so at the end.
+need() {
+	command -v "$1" >/dev/null && return 0
+	if [ -n "${CI:-}" ] && [ "$CI" != 0 ] && [ "$CI" != false ]; then
+		echo "$1 isn't installed, and CI needs it" >&2
+		exit 1
+	fi
+	echo "$1 isn't installed: NOT checked" >&2
+	skipped="$skipped; $1 (not installed)"
+	return 1
+}
 
 step gofmt
 unformatted=$(gofmt -l .) || { echo "gofmt couldn't parse a file (syntax error above)"; exit 1; }
@@ -64,10 +90,31 @@ case $status in
 0) ;;
 3) exit 1 ;; # the vulnerabilities are listed above
 *)
-	vuln_skipped=" (but vulnerabilities NOT checked: govulncheck couldn't run, offline?)"
+	skipped="$skipped; vulnerabilities (govulncheck couldn't run, offline?)"
 	echo "govulncheck couldn't run (exit $status); vulnerabilities NOT checked" >&2
 	;;
 esac
+
+step shellcheck
+if need shellcheck; then
+	shellcheck --version | sed -n 's/^version: /shellcheck /p'
+	shellcheck scripts/*.sh
+fi
+
+if [ -d .github/workflows ]; then
+	step actionlint
+	# Also shellchecks the workflows' run: steps, when shellcheck is installed.
+	go run "$ACTIONLINT"
+fi
+
+py=(scripts/*.py) # the pattern itself when nothing matches
+if [ -e "${py[0]}" ]; then
+	step ruff
+	if need ruff; then
+		ruff --version
+		ruff check --no-cache scripts/
+	fi
+fi
 
 step "go test -race"
 # The race detector needs cgo (and a C compiler), even where releases are
@@ -80,4 +127,8 @@ if [ -n "${SSTUI_CHECK_FLOOR:-}" ]; then
 	GOTOOLCHAIN=go$floor go test ./...
 fi
 
-printf '\nall checks passed%s\n' "$vuln_skipped"
+if [ -n "$skipped" ]; then
+	printf '\nall checks passed, but NOT checked: %s\n' "${skipped#; }"
+else
+	printf '\nall checks passed\n'
+fi

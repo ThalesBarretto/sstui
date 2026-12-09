@@ -1,0 +1,6 @@
+# actionlint knows GitHub's hosted runner labels from a list in its source,
+# which lags GitHub: v1.7.12 doesn't have ubuntu-26.04, the baseline sstui's
+# workflows run on. Labels listed here are accepted as they are.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04

@@ -65,6 +65,9 @@ scp -q "$out/sstui" "$out/lab.test" "$host:$rdir/"
 rkeep=
 if [ -n "$keep" ]; then
 	rkeep=$rdir/keep
+	# $rkeep names a directory on the remote host: expanding it here, before
+	# ssh sends the command, is the point (SC2029).
+	# shellcheck disable=SC2029
 	ssh "$host" mkdir "$rkeep"
 fi
 # ssh joins its arguments into one remote command line: quote ours.
