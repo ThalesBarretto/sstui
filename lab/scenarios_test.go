@@ -382,6 +382,8 @@ func TestSlowReader(t *testing.T) {
 // window holding it back; the receiver, its whole window arriving every
 // round trip while it keeps up.
 func TestSmallReceiveBuffer(t *testing.T) {
+	// RCVBUF_LIM judges the receive window's fill: no rcv_wnd, no signal.
+	requireSSField(t, "rcv_wnd", "kernel 6.2 and iproute2 6.6; RCVBUF_LIM needs it")
 	l := newLab(t)
 	l.path(wan, wan)
 	l.sysctl(l.b, "net.ipv4.tcp_rmem=4096 131072 131072")

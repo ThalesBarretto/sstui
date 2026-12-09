@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,6 +28,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -319,6 +321,74 @@ func (l *lab) ackLoss(ns string, n int) {
 
 // hostWide skips a scenario that changes host-wide settings unless
 // SSTUI_LAB_HOSTWIDE=1 asks for it: some kernel limits (tcp_mem) have no
+// requireSSField skips a scenario whose signal needs a tcp_info field this
+// host's ss doesn't print: one the kernel reports only from some version,
+// and ss prints only from some iproute2 release (rcv_wnd: kernel 6.2,
+// iproute2 6.6; Ubuntu 24.04 ships iproute2 6.1). There sstui can't raise the
+// signal at all, so the scenario would fail as if a fault had been missed;
+// it says why instead. The check is what matters, not a version number: ss
+// either prints the field for a live connection or doesn't.
+func requireSSField(t *testing.T, field, why string) {
+	t.Helper()
+	ssFieldsOnce.Do(probeSSFields)
+	if ssFieldsErr != nil {
+		t.Fatalf("checking which fields ss prints: %v", ssFieldsErr)
+	}
+	if !strings.Contains(ssFields, " "+field+":") {
+		t.Skipf("this host's ss doesn't print %s (%s)", field, why)
+	}
+}
+
+var (
+	ssFieldsOnce sync.Once
+	ssFields     string // ss -tinH for a loopback connection that has moved data
+	ssFieldsErr  error
+)
+
+// probeSSFields opens a loopback connection, moves some data so the windows
+// are set (ss leaves zero ones out), and keeps what ss prints for it.
+func probeSSFields() {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		ssFieldsErr = err
+		return
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			close(accepted)
+			return
+		}
+		io.Copy(io.Discard, io.LimitReader(c, 64<<10))
+		accepted <- c
+	}()
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		ssFieldsErr = err
+		return
+	}
+	defer c.Close()
+	if _, err := c.Write(make([]byte, 64<<10)); err != nil {
+		ssFieldsErr = err
+		return
+	}
+	s, ok := <-accepted
+	if !ok {
+		ssFieldsErr = errors.New("accept failed")
+		return
+	}
+	defer s.Close()
+	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
+	out, err := exec.Command("ss", "-tinH", "state", "established", "( sport = :"+port+" )").Output()
+	if err != nil {
+		ssFieldsErr = fmt.Errorf("ss: %w", err)
+		return
+	}
+	ssFields = " " + strings.Join(strings.Fields(string(out)), " ") + " "
+}
+
 // per-namespace copy, so changing them touches every socket on the machine.
 func hostWide(t *testing.T) {
 	t.Helper()
