@@ -1,0 +1,67 @@
+# The gate on every push and pull request, on the baseline (Ubuntu 26.04
+# LTS: kernel 7.0, iproute2 6.19; see Requirements in the README):
+# scripts/check.sh under the Go that builds releases (TOOLCHAIN in
+# scripts/release.sh) plus the tests on the floor Go in go.mod, and the
+# scenario lab, which needs root (the runners have passwordless sudo) and the
+# netem qdisc. The lab runs strict: on the baseline every scenario must run,
+# so one the host can't support fails instead of being skipped.
+name: check
+
+on:
+  push:
+    branches: [master, "rehearsal/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # check.sh lints scripts/*.py with ruff, which the image doesn't have; in
+      # CI a missing linter fails the gate, so install the version its rules
+      # were checked with.
+      - name: ruff
+        run: pipx install ruff==0.17.7 && ruff --version
+      - name: scripts/check.sh, release Go plus the floor tests
+        run: |
+          GOTOOLCHAIN=$(sed -n 's/^TOOLCHAIN=//p' scripts/release.sh)
+          export GOTOOLCHAIN=${GOTOOLCHAIN:?no TOOLCHAIN line in scripts/release.sh}
+          go version
+          SSTUI_CHECK_FLOOR=1 scripts/check.sh
+
+  lab:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: netem
+        run: |
+          uname -r; ss -V; tc -V
+          sudo modprobe sch_netem 2>/dev/null || {
+            sudo apt-get update -q
+            sudo apt-get install -yq "linux-modules-extra-$(uname -r)"
+            sudo modprobe sch_netem
+          }
+          sysctl net.ipv4.tcp_congestion_control
+      - name: scripts/lab.sh
+        run: |
+          GOTOOLCHAIN=$(sed -n 's/^TOOLCHAIN=//p' scripts/release.sh)
+          export GOTOOLCHAIN=${GOTOOLCHAIN:?no TOOLCHAIN line in scripts/release.sh}
+          SSTUI_LAB_STRICT=1 SSTUI_LAB_KEEP=lab-recordings scripts/lab.sh
+      - name: keep the recordings of a failed run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lab-recordings
+          path: lab-recordings
