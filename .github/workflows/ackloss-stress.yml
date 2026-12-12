@@ -1,0 +1,52 @@
+# Rehearsal only: TestAckLoss run 20 times per job, today's master
+# (baseline: random ACK drops) against this branch (every third ACK), on
+# both Ubuntu LTS runners. Every run's recordings are kept as an artifact.
+name: ackloss-stress
+
+on:
+  push:
+    branches: ["rehearsal/ackloss"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stress:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-24.04]
+        variant: [baseline, determ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.variant == 'baseline' && 'master' || github.sha }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: netem
+        run: |
+          uname -r; ss -V
+          sudo modprobe sch_netem 2>/dev/null || {
+            sudo apt-get update -q
+            sudo apt-get install -yq "linux-modules-extra-$(uname -r)"
+            sudo modprobe sch_netem
+          }
+          grep -n 'random", "' lab/lab_test.go | tail -1
+      - name: TestAckLoss x20
+        run: |
+          for i in $(seq 1 20); do
+            mkdir -p "out/$i"
+            SSTUI_LAB_KEEP="$PWD/out/$i" scripts/lab.sh -run '^TestAckLoss$' -v > "out/$i/log" 2>&1 || true
+            if grep -q -- '^--- PASS: TestAckLoss ' "out/$i/log"; then v=PASS; else v=FAIL; fi
+            echo "$v" > "out/$i/verdict"
+            echo "$i $v"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: ackloss-${{ matrix.os }}-${{ matrix.variant }}
+          path: out

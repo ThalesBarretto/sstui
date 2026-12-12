@@ -305,16 +305,22 @@ func (l *lab) lossTo(ns, addr string, n int) {
 		"u32", "match", "ip", "dst", addr+"/32", "action", "gact", "pass", "random", "netrand", "drop", strconv.Itoa(n))
 }
 
-// ackLoss drops one in every n of the pure ACKs namespace ns sends (at
-// random): segments under 128 bytes without PSH, SYN or FIN, so its
-// requests and handshakes get through and only acknowledgements are lost.
+// ackLoss drops exactly every nth of the pure ACKs namespace ns sends:
+// segments under 128 bytes without PSH, SYN or FIN, so its requests and
+// handshakes get through and only acknowledgements are lost. Every nth, not
+// one in n at random: random drops now and then lose two in a row, the
+// ACK a tail-loss probe brings back included, and the sender backs off
+// with retransmission timeouts, a different failure from the one these
+// scenarios set up. One counter serves all of ns's connections, so a single
+// connection can still lose two in a row when its ACKs interleave with
+// others', only less often.
 func (l *lab) ackLoss(ns string, n int) {
 	l.t.Helper()
 	l.sh("tc", "-n", ns, "qdisc", "add", "dev", "veth0", "clsact")
 	l.sh("tc", "-n", ns, "filter", "add", "dev", "veth0", "egress", "protocol", "ip",
 		"u32", "match", "ip", "protocol", "6", "0xff", "match", "u16", "0", "0xff80", "at", "2",
 		"match", "u8", "0", "0x0b", "at", "33",
-		"action", "gact", "pass", "random", "netrand", "drop", strconv.Itoa(n))
+		"action", "gact", "pass", "random", "determ", "drop", strconv.Itoa(n))
 }
 
 // hostWide skips a scenario that changes host-wide settings unless
